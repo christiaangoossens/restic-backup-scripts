@@ -1,0 +1,17 @@
+#!/bin/bash
+# Sourced by backup and restore-all, after load-env.
+# Splits BACKUP_DIRECTORIES on commas (so spaces in names are kept) into the backup_directories array.
+# Exits with an error if no directory is configured.
+backup_directories=()
+
+IFS=',' read -r -a configured_directories <<< "${BACKUP_DIRECTORIES:-}"
+for directory in "${configured_directories[@]}"; do
+    if [ -n "$directory" ]; then
+        backup_directories+=("$directory")
+    fi
+done
+
+if [ ${#backup_directories[@]} -eq 0 ]; then
+    echo "BACKUP_DIRECTORIES is empty, no directories configured." >&2
+    exit 1
+fi

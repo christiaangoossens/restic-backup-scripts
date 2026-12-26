@@ -1,5 +1,6 @@
 #!/bin/bash
-
+# Update the scripts to the latest version. Exits with git's exit code.
 DIR="$(dirname "$0")"
-cd $DIR
+
+cd "$DIR" || exit 1
 git pull origin main

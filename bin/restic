@@ -1,4 +1,12 @@
 #!/bin/bash
+# Run the restic binary, installing it first if needed. Exits with restic's own exit code.
+DIR="$(dirname "$0")"
+
+# /tmp works everywhere, also on systems that do not allow installing software (such as TrueNAS)
+BIN="/tmp/restic"
+
+# Oldest restic these scripts work with (--retry-lock was added in 0.16)
+MIN_VERSION="0.16.0"
 
 VERBOSE=false
 
@@ -9,83 +17,34 @@ for arg in "$@"; do
     fi
 done
 
-# Check if curl is installed
-if ! command -v curl &>/dev/null; then
-    echo "Error: 'curl' is not installed. Please install it before running this script."
-    exit 1
-fi
+# Any user can create files in /tmp, so only trust a plain file that is ours or root's and that nobody else can write to
+is_trusted_binary() {
+    [ -f "$BIN" ] && [ ! -L "$BIN" ] && [ -x "$BIN" ] || return 1
 
-# Check if bunzip2 is installed
-if ! command -v bunzip2 &>/dev/null; then
-    echo "Error: 'bunzip2' is not installed. Please install it before running this script."
-    exit 1
-fi
+    local owner mode
+    read -r owner mode < <(stat -c '%u %a' "$BIN") || return 1
 
-# Check if the 'restic' binary exists in the /tmp directory
-if [ -x /tmp/restic ]; then
-    if [ "$VERBOSE" == true ]; then
-        echo "Reusing existing 'restic' binary."
-    fi
+    [ "$owner" == "$(id -u)" ] || [ "$owner" == 0 ] || return 1
+    (( (8#$mode & 8#022) == 0 ))
+}
+
+# True if the binary is at least MIN_VERSION. Only call this on a trusted binary, as it runs it.
+is_recent_enough() {
+    local version
+    version=$("$BIN" version 2>/dev/null | sed -n 's/^restic \([0-9][0-9.]*\).*/\1/p')
+
+    [ -n "$version" ] && [ "$(printf '%s\n%s\n' "$MIN_VERSION" "$version" | sort -V | head -n 1)" == "$MIN_VERSION" ]
+}
+
+if is_trusted_binary && is_recent_enough; then
+    if [ "$VERBOSE" == true ]; then echo "Reusing existing 'restic' binary." >&2; fi
 else
-    if [ "$VERBOSE" == true ]; then
-        echo "Downloading the latest 'restic' release..."
-    fi
-
-    # Determine the OS and architecture
-    OS="linux" # I don't know if this script works on BSD
-
-    # Map uname -m output to restic architecture label
-    case $(uname -m) in
-    x86_64)
-        ARCH="amd64"
-        ;;
-    i386)
-        ARCH="386"
-        ;;
-    armv8*|aarch64)
-        ARCH="arm64"
-        ;;
-    *)
-        echo "Unsupported architecture: $(uname -m)"
-        exit 1
-        ;;
-    esac
-
-
-    if [ "$VERBOSE" == true ]; then
-        echo "Getting restic for $OS, $ARCH"
-    fi
-
-    # Fetch the latest release URL from GitHub API
-    release_url=$(curl -s https://api.github.com/repos/restic/restic/releases/latest | grep "browser_download_url.*${OS}_${ARCH}" | cut -d '"' -f 4)
-    if [ -z "$release_url" ]; then
-        echo "Failed to fetch 'restic' release URL."
-        exit 1
-    fi
-
-    # Download the compressed binary to /tmp and name it 'restic.bz2'
-    if [ "$VERBOSE" == true ]; then
-        curl -Lo /tmp/restic.bz2 "$release_url"
-    else
-        curl -s -Lo /tmp/restic.bz2 "$release_url"
-    fi
-    if [ "$VERBOSE" == true ]; then
-        echo "'restic' binary compressed download completed."
-    fi
-
-    # Decompress the binary
-    bunzip2 -f /tmp/restic.bz2
-    chmod +x /tmp/restic
-    if [ "$VERBOSE" == true ]; then 
-        echo "'restic' binary decompressed and made executable."
-    fi
+    "$DIR/install-restic" "$BIN" "$VERBOSE" || exit 1
 fi
 
-# Run /tmp/restic with passed arguments
 # Remove custom arguments from $@ before calling restic
 safe_args=()
 
-# Check for custom env path in the arguments
 for arg in "$@"; do
   case $arg in
     -e=*|--env-file=*)
@@ -96,4 +55,4 @@ for arg in "$@"; do
   esac
 done
 
-/tmp/restic "${safe_args[@]}"
+exec "$BIN" "${safe_args[@]}"

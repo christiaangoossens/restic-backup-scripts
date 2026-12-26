@@ -1,13 +1,13 @@
 #!/bin/bash
+# Back up the configured directories, then apply the retention policy.
+# Exit codes: 0 = backup and cleanup succeeded, otherwise the exit code of the restic
+# command that failed (3 = snapshot made, but some source files could not be read).
+source "$(dirname "$0")/bin/load-env" || exit 1
+source "$DIR/bin/directories" || exit 1
 
-DIR="$(dirname "$0")"
-source $DIR/bin/load-env
+IFS=',' read -r -a exclude_directories <<< "${BACKUP_EXCLUDE_DIRECTORIES:-}"
 
-IFS=',' read -r -a backup_directories <<< "$BACKUP_DIRECTORIES"
-IFS=',' read -r -a exclude_directories <<< "$BACKUP_EXCLUDE_DIRECTORIES"
-
-# Run restic backup
-echo "Running backup on: ${backup_directories[@]}"
+echo "Running backup on: ${backup_directories[*]}"
 
 EXCLUDES=()
 for exclude in "${exclude_directories[@]}"; do
@@ -15,15 +15,19 @@ for exclude in "${exclude_directories[@]}"; do
     EXCLUDES+=("--exclude=$exclude")
 done
 
-$DIR/restic backup "${backup_directories[@]}" "${EXCLUDES[@]}" "$@"
+"$DIR/restic" backup --retry-lock 10m "${backup_directories[@]}" "${EXCLUDES[@]}" "$@"
+status=$?
 
-if [ $? -eq 0 ]; then
-    echo "Backup completed successfully!"
-    echo 
-    
-    $DIR/cleanup "$@"
-elif [ $? -eq 3 ]; then
-    echo "Backup failed to copy some source files. Exit code 3."
-else
-    echo "Backup failed, see logs."
+if [ $status -eq 3 ]; then
+    echo "Backup is incomplete: some source files could not be read. Exit code 3." >&2
+    exit $status
+elif [ $status -ne 0 ]; then
+    echo "Backup failed with exit code $status, see logs." >&2
+    exit $status
 fi
+
+echo "Backup completed successfully!"
+echo
+
+# Only pass on the env file: other arguments are meant for 'restic backup'
+exec "$DIR/cleanup" "${ENV_ARGS[@]}"

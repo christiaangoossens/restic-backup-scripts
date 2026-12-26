@@ -1,0 +1,56 @@
+#!/bin/bash
+# Download the latest restic release, verify it against the release's SHA256SUMS and move it into place in one step.
+# Usage: install-restic TARGET_PATH [true|false (verbose)]
+# Exits non-zero, with a message on stderr, if any step fails. Nothing is installed in that case.
+TARGET="$1"
+VERBOSE="${2:-false}"
+
+log() {
+    if [ "$VERBOSE" == true ]; then echo "$@" >&2; fi
+}
+
+fail() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+[ -n "$TARGET" ] || fail "no target path given."
+
+for tool in curl bunzip2 sha256sum mktemp; do
+    command -v "$tool" &>/dev/null || fail "'$tool' is not installed. Please install it before running this script."
+done
+
+# Map uname -m output to restic architecture label
+case $(uname -m) in
+    x86_64) ARCH="amd64" ;;
+    i386|i686) ARCH="386" ;;
+    armv8*|aarch64) ARCH="arm64" ;;
+    armv6*|armv7*) ARCH="arm" ;;
+    *) fail "Unsupported architecture: $(uname -m)" ;;
+esac
+
+# Private directory next to the target, so the final move stays on one filesystem (atomic)
+STAGING="$(mktemp -d "$(dirname "$TARGET")/restic-download.XXXXXX")" || fail "cannot create a temporary directory next to $TARGET."
+trap 'rm -rf "$STAGING"' EXIT
+
+log "Downloading the latest 'restic' release for linux, $ARCH..."
+
+CURL=(curl -fsSL --retry 3 --connect-timeout 30 --max-time 600)
+
+tag=$("${CURL[@]}" https://api.github.com/repos/restic/restic/releases/latest | grep -m 1 '"tag_name"' | cut -d '"' -f 4)
+[[ "$tag" == v* ]] || fail "could not find the latest restic release."
+
+file="restic_${tag#v}_linux_${ARCH}.bz2"
+url="https://github.com/restic/restic/releases/download/$tag"
+
+"${CURL[@]}" -o "$STAGING/$file" "$url/$file" || fail "download of $file failed."
+"${CURL[@]}" -o "$STAGING/SHA256SUMS" "$url/SHA256SUMS" || fail "download of SHA256SUMS failed."
+
+# Only the line for our file: the release lists every platform
+(cd "$STAGING" && awk -v f="$file" '$2 == f' SHA256SUMS | sha256sum -c --quiet -) >&2 || fail "checksum of $file is wrong or missing."
+
+bunzip2 "$STAGING/$file" || fail "could not decompress $file."
+chmod 755 "$STAGING/${file%.bz2}" || fail "could not make restic executable."
+mv -fT "$STAGING/${file%.bz2}" "$TARGET" || fail "could not install restic at $TARGET. If it belongs to another user, ask them or root to remove it."
+
+log "'restic' $tag installed at $TARGET."

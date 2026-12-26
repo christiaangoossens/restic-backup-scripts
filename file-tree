@@ -1,7 +1,8 @@
 #!/bin/bash
+# Show the files of the latest snapshot. Exits with restic's exit code if it fails.
 DIR="$(dirname "$0")"
-output=$($DIR/restic ls latest --human-readable -l "$@" | tail -n +2 | grep -v ^d | awk '{print $4 " " $5 ",", $NF}' | column -t -s ',')
 
-first_line=$($DIR/restic ls latest --human-readable -l "$@" | head -n 1)
-echo "$first_line"
-echo "$output"
+listing=$("$DIR/restic" ls latest --human-readable -l "$@") || exit $?
+
+echo "$listing" | head -n 1
+echo "$listing" | tail -n +2 | grep -v ^d | awk '{print $4 " " $5 ",", $NF}' | column -t -s ','

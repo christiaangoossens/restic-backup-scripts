@@ -1,22 +1,26 @@
 #!/bin/bash
-# Set the default env path to the script's directory
-DIR="$(dirname "$0")"
+# Sourced by the other scripts. Sets DIR (absolute path of the repo), ENV_ARGS and the settings from the env file.
+DIR="$(cd "$(dirname "$0")" && pwd)" || exit 1
 CONFIG_PATH="$DIR/.env"
+ENV_ARGS=()
 
 # Check for custom env path in the arguments
 for arg in "$@"; do
   case $arg in
     -e=*|--env-file=*)
       CONFIG_PATH="${arg#*=}"
+      ENV_ARGS=("$arg")
       ;;
   esac
 done
 
 # Check if the env file exists
-if [ ! -f "$CONFIG_PATH" ]; then
-    echo "No .env file present at $CONFIG_PATH. Please copy .env.example to .env and retry."
+if [ ! -r "$CONFIG_PATH" ]; then
+    echo "No readable env file at $CONFIG_PATH. Please copy .env.example to .env and retry." >&2
     exit 1
 fi
 
-# Source the env file
-source "$CONFIG_PATH"
+# Source the env file and export everything in it, so restic sees all of its own variables
+set -a
+source "$CONFIG_PATH" || { echo "Failed to load $CONFIG_PATH" >&2; exit 1; }
+set +a
