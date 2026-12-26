@@ -2,8 +2,9 @@
 # Run the restic binary, installing it first if needed. Exits with restic's own exit code.
 DIR="$(dirname "$0")"
 
-# /tmp works everywhere, also on systems that do not allow installing software (such as TrueNAS)
-BIN="/tmp/restic"
+# /tmp works on most systems, also on ones that do not allow installing software (such as TrueNAS).
+# If /tmp is mounted noexec, set BACKUP_RESTIC_PATH in the env file to a directory you can run files from.
+BIN="${BACKUP_RESTIC_PATH:-/tmp/restic}"
 
 # Oldest restic these scripts work with (--retry-lock was added in 0.16)
 MIN_VERSION="0.16.0"
