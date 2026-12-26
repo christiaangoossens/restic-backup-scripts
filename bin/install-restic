@@ -37,7 +37,7 @@ log "Downloading the latest 'restic' release for linux, $ARCH..."
 
 CURL=(curl -fsSL --retry 3 --connect-timeout 30 --max-time 600)
 
-tag=$("${CURL[@]}" https://api.github.com/repos/restic/restic/releases/latest | grep -m 1 '"tag_name"' | cut -d '"' -f 4)
+tag=$("${CURL[@]}" https://api.github.com/repos/restic/restic/releases/latest | awk -F'"' '/"tag_name"/ && !t {t=$4} END {print t}')
 [[ "$tag" == v* ]] || fail "could not find the latest restic release."
 
 file="restic_${tag#v}_linux_${ARCH}.bz2"
