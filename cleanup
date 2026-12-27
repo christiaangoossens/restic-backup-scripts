@@ -19,6 +19,7 @@ forget_flags=(
     "--keep-weekly" "$weekly"
     "--keep-monthly" "$monthly"
     "--keep-yearly" "$yearly"
+    "--group-by" "${BACKUP_GROUP_BY-host,paths}"
 )
 
 # Add keep-within flag if BACKUP_KEEP_WITHIN is set
