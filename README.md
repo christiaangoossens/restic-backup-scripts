@@ -74,3 +74,6 @@ The scripts keep restic in `/tmp/restic`, so they work on systems that do not al
 
 ## Append-only backups
 You might have append-only backups running from one machine using these scripts, while having the `./cleanup` command run from another machine. For this, configure all backup retentions to `0` on the `sending` machine and run `./backup` and configure the correct retentions on the `admin` machine and run `./cleanup` there. Please review the [safety considerations documentation](https://github.com/restic/restic/blob/master/doc/060_forget.rst#security-considerations-in-append-only-mode) for more info.
+
+## Single-goal backups
+If you use one repository per 'goal' (so, if you don't backup from multiple computers to the exact same repository), you should probably set `BACKUP_GROUP_BY` to an empty string. This makes sure that Restic always uses the last backup as the parent, even if you change hostnames or add/remove directories.
