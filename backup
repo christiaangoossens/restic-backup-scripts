@@ -15,7 +15,7 @@ for exclude in "${exclude_directories[@]}"; do
     EXCLUDES+=("--exclude=$exclude")
 done
 
-"$DIR/restic" backup --retry-lock 10m "${backup_directories[@]}" "${EXCLUDES[@]}" "$@"
+"$DIR/restic" backup --retry-lock 10m --group-by "${BACKUP_GROUP_BY-host,paths}" "${backup_directories[@]}" "${EXCLUDES[@]}" "$@"
 status=$?
 
 if [ $status -eq 3 ]; then
